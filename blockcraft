@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>BlockCraft Full + Enemies</title>
+<style>
+body{margin:0;overflow:hidden;background:#87ceeb}
+#ui{position:fixed;top:10px;left:10px;color:white;font-family:sans-serif}
+#hotbar{position:fixed;bottom:20px;left:50%;transform:translateX(-50%)}
+.slot{display:inline-block;border:2px solid white;padding:5px;margin:3px;color:white}
+.sel{background:white;color:black}
+#inv,#furnace,#craft{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+background:#222;color:white;padding:15px;display:none}
+button{margin:4px}
+</style>
+</head>
+<body>
+
+<div id="ui">❤️ <span id="hp">10</span> Armor: <span id="armor">0</span></div>
+<div id="hotbar"></div>
+<div id="inv"><h3>Inventory</h3><div id="invItems"></div><button onclick="toggleInv()">Close</button></div>
+<div id="furnace"><h3>Furnace</h3>
+<button onclick="smelt('iron')">Smelt Iron</button>
+<button onclick="smelt('stone')">Stone → Brick</button>
+<button onclick="toggleFurnace()">Close</button></div>
+<div id="craft"><h3>Crafting Table</h3>
+<button onclick="craft('plank')">Wood → Planks</button>
+<button onclick="craft('brick')">2 Stone → Brick</button>
+<button onclick="craft('armor')">4 Iron → Armor</button>
+<button onclick="craft('diamondBlock')">4 Diamond → Diamond Block</button>
+<button onclick="toggleCraft()">Close</button></div>
+
+<audio id="placeSound" src="https://www.soundjay.com/button/beep-07.wav"></audio>
+<audio id="breakSound" src="https://www.soundjay.com/button/button-3.wav"></audio>
+<audio id="hitSound" src="https://www.soundjay.com/button/button-09.wav"></audio>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128/build/three.min.js"></script>
+<script>
+/* ===== Basic Setup ===== */
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x87ceeb);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.1,500);
+camera.position.set(0,5,10);
+const renderer=new THREE.WebGLRenderer({antialias:false}); renderer.setSize(innerWidth,innerHeight);
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.AmbientLight(0x888888));
+const sun=new THREE.DirectionalLight(0xffffff,1); sun.position.set(50,100,50); scene.add(sun);
+
+/* ===== Materials ===== */
+const geo=new THREE.BoxGeometry(1,1,1);
+const mats={grass:0x55aa55,wood:0x8b5a2b,stone:0x888888,iron:0xcccccc,brick:0xaa4444,furnace:0x333333,snow:0xffffff,sand:0xf4e36f,mob:0xff0000};
+const blocks={}; const key=(x,y,z)=>`${x},${y},${z}`;
+function addBlock(x,y,z,type){if(blocks[key(x,y,z)])return;const m=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:mats[type]}));m.position.set(x,y,z); m.userData.type=type; scene.add(m); blocks[key(x,y,z)]=m; placeSound.play();}
+
+/* ===== Inventory & Tools ===== */
+let inv={grass:0,wood:0,stone:0,iron:0,brick:0,plank:0,diamond:0,armor:0,pickaxe:1,axe:1,sword:1};
+let armor=0;
+function updateInv(){invItems.innerHTML="";for(let k in inv)invItems.innerHTML+=`${k}: ${inv[k]}<br>`;document.getElementById("armor").textContent=armor; localStorage.setItem("inv",JSON.stringify(inv));}
+function toggleInv(){invBox.style.display=invBox.style.display==="none"?"block":"none";updateInv();}
+const invBox=document.getElementById("inv");
+
+/* ===== Furnace & Crafting ===== */
+const furnace=document.getElementById("furnace"); const craftBox=document.getElementById("craft");
+function toggleFurnace(){furnace.style.display=furnace.style.display==="none"?"block":"none";}
+function smelt(t){if(t==="iron"&&inv.iron>=1){inv.iron--;inv.armor++;} if(t==="stone"&&inv.stone>=2){inv.stone-=2;inv.brick++;} updateInv();}
+function toggleCraft(){craftBox.style.display=craftBox.style.display==="none"?"block":"none";}
+function craft(type){if(type==="plank"&&inv.wood>=1){inv.wood--;inv.plank+=4;} if(type==="brick"&&inv.stone>=2){inv.stone-=2;inv.brick++;} if(type==="armor"&&inv.iron>=4){inv.iron-=4;armor+=1;} if(type==="diamondBlock"&&inv.diamond>=4){inv.diamond-=4;inv.diamondBlock++;} updateInv();}
+
+/* ===== Hotbar ===== */
+const items=["grass","wood","stone","brick","iron","furnace"];
+let sel=0;
+function drawHotbar(){hotbar.innerHTML=""; items.forEach((i,n)=>{hotbar.innerHTML+=`<span class="slot ${n===sel?"sel":""}">${n+1} ${i}</span>`});document.getElementById("selName").textContent=items[sel];}
+drawHotbar();
+
+/* ===== Player ===== */
+let yaw=0,pitch=0,keys={},hp=10;
+document.addEventListener("keydown",e=>{keys[e.key]=true;if(e.key==="e")toggleInv();if(e.key==="f")toggleFurnace();if(e.key==="c")toggleCraft();if("123456".includes(e.key)){sel=e.key-1;drawHotbar();}});
+document.addEventListener("keyup",e=>keys[e.key]=false);
+document.addEventListener("mousemove",e=>{if(document.pointerLockElement){yaw-=e.movementX*0.002;pitch-=e.movementY*0.002; pitch=Math.max(-1.5,Math.min(1.5,pitch));}})
+document.body.onclick=()=>document.body.requestPointerLock();
+
+/* ===== Sounds ===== */
+const placeSound=document.getElementById("placeSound");
+const breakSound=document.getElementById("breakSound");
+const hitSound=document.getElementById("hitSound");
+
+/* ===== Terrain / Biomes ===== */
+function gen(cx,cz){for(let x=cx-8;x<cx+8;x++){for(let z=cz-8;z<cz+8;z++){if(blocks[key(x,0,z)])continue;let type="grass";const r=Math.random();if(r<0.05)type="snow";else if(r<0.1)type="sand";addBlock(x,0,z,type);if(Math.random()<0.2)addBlock(x,-1,z,"stone");if(Math.random()<0.1)addBlock(x,-2,z,"iron");if(Math.random()<0.05)addBlock(x,1,z,"wood");}}}
+
+/* ===== Raycast / Place & Break / Tools ===== */
+const ray=new THREE.Raycaster();
+document.addEventListener("mousedown",e=>{
+ ray.setFromCamera({x:0,y:0},camera);
+ const hit=ray.intersectObjects(Object.values(blocks))[0]; if(!hit)return;
+ const p=hit.object.position,t=hit.object.userData.type;
+ if(e.button===0){
+   if(sel===5 && inv.sword>0){hp=Math.min(10,hp+0.1);} // sword heals slightly for demonstration
+   else if(sel===0 && inv.pickaxe>0){inv.pickaxe--; inv[t]++; scene.remove(hit.object); delete blocks[key(p.x,p.y,p.z)]; updateInv(); breakSound.play();}
+   else{inv[t]++; scene.remove(hit.object); delete blocks[key(p.x,p.y,p.z)]; updateInv(); breakSound.play();}
+ }
+ if(e.button===2){addBlock(p.x,p.y+1,p.z,items[sel]); placeSound.play();}
+});
+
+/* ===== Enemies ===== */
+const mobs=[];
+function spawnMob(){const m=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:mats.mob})); m.position.set(Math.random()*10,1,Math.random()*10); scene.add(m); mobs.push(m);}
+spawnMob();
+function updateMobs(){
+ mobs.forEach((m,i)=>{
+   const dir=new THREE.Vector3(camera.position.x-m.position.x,0,camera.position.z-m.position.z);
+   if(dir.length()<0.5){hp-=0.05*(1-armor*0.1);document.getElementById("hp").textContent=Math.floor(hp);}
+   dir.normalize(); dir.multiplyScalar(0.02); m.position.add(dir);
+ });
+}
+function attackMob(m){
+ scene.remove(m); mobs.splice(mobs.indexOf(m),1);
+ const loot=["wood","iron","diamond"];
+ inv[loot[Math.floor(Math.random()*loot.length)]]++; updateInv();
+ hitSound.play();
+}
+
+/* ===== Animate ===== */
+function animate(){
+ requestAnimationFrame(animate);
+ camera.rotation.set(pitch,yaw,0);
+ const d=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));
+ if(keys.w)camera.position.addScaledVector(d,-0.15);
+ if(keys.s)camera.position.addScaledVector(d,0.15);
+ if(keys.a)camera.position.x-=0.15;
+ if(keys.d)camera.position.x+=0.15;
+ gen(Math.floor(camera.position.x),Math.floor(camera.position.z));
+ updateMobs();
+ renderer.render(scene,camera);
+}
+animate();
+</script>
+</body>
+</html>
